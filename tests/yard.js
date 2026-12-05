@@ -71,8 +71,8 @@ export function workbench(t, { extended = false } = {}) {
       const address = await listen(network, 0);
       return {
         address,
-        call(peer, method, path, value) {
-          return exchange(address, certs[peer], method, path, value);
+        call(peer, method, path, value, headers) {
+          return exchange(address, certs[peer], method, path, value, headers);
         },
       };
     },

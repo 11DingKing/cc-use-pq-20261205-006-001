@@ -43,6 +43,7 @@ export function localCertificates(root, { extended = false } = {}) {
     server: issue(root, 'relay', ca, true),
     sender: issue(root, 'lab', ca),
     receiver: issue(root, 'board', ca),
+    station: issue(root, 'clinic-station', ca),
   };
   if (extended) {
     certs.backup = issue(root, 'board-backup', ca);

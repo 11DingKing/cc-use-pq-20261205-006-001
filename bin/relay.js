@@ -66,9 +66,11 @@ async function serve(args) {
 
 function admin(args) {
   const [operation, ...flags] = args;
-  const supported = ['enrol', 'disable', 'create', 'revise', 'history', 'reconcile'];
+  const supported = ['enrol', 'disable', 'handler', 'enrol-handler', 'assign', 'handover', 'revoke',
+    'disable-handler', 'create', 'revise', 'history', 'reconcile'];
   if (!supported.includes(operation)) {
-    throw new Error('Use admin enrol, disable, create, revise, history or reconcile');
+    throw new Error('Use admin enrol, disable, handler, assign, handover, revoke, disable-handler, ' +
+      'create, revise, history or reconcile');
   }
   if (operation === 'reconcile') {
     const { database, delivery } = options(flags, { database: string, delivery: string }, ['database', 'delivery']);
@@ -90,10 +92,24 @@ function admin(args) {
   }, history ? ['database'] : ['database', 'input']);
   const relay = createRelay({ database });
   try {
-    output(history
-      ? relay.admin.history({ after: decimal(after, 'after', 0, Number.MAX_SAFE_INTEGER),
-        limit: decimal(limit, 'limit', 1, MAX_PAGE) })
-      : relay.admin[operation](jsonFile(input)));
+    if (history) {
+      output(relay.admin.history({ after: decimal(after, 'after', 0, Number.MAX_SAFE_INTEGER),
+        limit: decimal(limit, 'limit', 1, MAX_PAGE) }));
+      return;
+    }
+    const documents = {
+      enrol: (doc) => relay.admin.enrol(doc),
+      disable: (doc) => relay.admin.disable(doc),
+      handler: (doc) => relay.admin.registerHandler(doc),
+      'enrol-handler': (doc) => relay.admin.registerHandler(doc),
+      'disable-handler': (doc) => relay.admin.disableHandler(doc),
+      assign: (doc) => relay.admin.assignCase(doc),
+      handover: (doc) => relay.admin.handoverCase(doc),
+      revoke: (doc) => relay.admin.revokeGrant(doc),
+      create: (doc) => relay.admin.create(doc),
+      revise: (doc) => relay.admin.revise(doc),
+    };
+    output(documents[operation](jsonFile(input)));
   } finally {
     relay.close();
   }
@@ -102,11 +118,13 @@ function admin(args) {
 async function call(args) {
   const values = options(args, {
     address: string, method: { ...string, default: 'GET' }, path: string, ...tlsOptions, input: string, out: string,
+    'handler-token': string,
   }, ['address', 'path', 'cert', 'key', 'ca']);
   const tls = tlsFiles(values);
   connectSettings(values.address, tls);
+  const headers = values['handler-token'] ? { 'X-Handler-Token': values['handler-token'] } : {};
   const result = await exchange(values.address, tls, values.method, values.path,
-    values.input ? jsonFile(values.input) : undefined);
+    values.input ? jsonFile(values.input) : undefined, headers);
   if (result.status >= 400) {
     output(result);
     process.exitCode = 1;
@@ -142,6 +160,7 @@ function openFile(args) {
 async function collectFile(args) {
   const settings = options(args, {
     address: string, ...tlsOptions, 'opening-key': string, journal: string, delivery: string, out: string,
+    grant: string,
   }, ['address', 'cert', 'key', 'ca', 'opening-key', 'journal', 'delivery', 'out']);
   const tls = tlsFiles(settings);
   connectSettings(settings.address, tls);
@@ -149,6 +168,7 @@ async function collectFile(args) {
     address: settings.address, tls, journal: settings.journal, out: settings.out,
     delivery: decimal(settings.delivery, 'delivery', 1, Number.MAX_SAFE_INTEGER),
     openKey: createPrivateKey(readLocal(settings['opening-key'], 16384)),
+    grant: settings.grant,
   });
   output(result);
 }
